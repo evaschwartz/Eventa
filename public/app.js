@@ -1,17 +1,12 @@
-/* ========================================
-   DOM ELEMENTS
-======================================== */
-
 const app = document.querySelector("#app");
 const header = document.querySelector("#header");
 const navigation = document.querySelector("#navigation");
 
-
 /* ========================================
-   ICON COMPONENT
+   ICONS
 ======================================== */
 
-export function icon(name, className = "") {
+function icon(name, className = "") {
     return `
         <img
             src="./assets/icons/${name}.svg"
@@ -22,44 +17,78 @@ export function icon(name, className = "") {
     `;
 }
 
+/* ========================================
+   MOCK DATA
+======================================== */
+
+const featuredEvents = [
+    {
+        id: 1,
+        title: "Nikolaj Stokholm",
+        location: "Tivoli, København",
+        date: "Jan 20 - 18.00",
+        price: "Fra 375kr",
+        image: "./assets/images/event1.png"
+    },
+    {
+        id: 2,
+        title: "Malte Ebert",
+        location: "RA, København",
+        date: "Nov 27 - 20.00",
+        price: "Fra 700kr",
+        image: "./assets/images/event2.png"
+    }
+];
+
+const weekendEvents = [
+    {
+        id: 3,
+        title: "The Minds of 99",
+        location: "Parken, København",
+        date: "Jun 18 - 20.00",
+        price: "Fra 495kr",
+        image: "./assets/images/event3.png"
+    },
+    {
+        id: 4,
+        title: "Jan Hellesøe – HVEM ER DU?",
+        location: "Bremen, København",
+        date: "Sep 12 - 19.00",
+        price: "425kr",
+        image: "./assets/images/event4.png"
+    },
+    {
+        id: 5,
+        title: "Kan man tænke sig rask?",
+        location: "Nørrebro, København",
+        date: "Dec 14 - 19.00",
+        price: "Fra 299kr",
+        image: "./assets/images/event5.png"
+    },
+    {
+        id: 6,
+        title: "Hvad venter os i 2027?",
+        location: "DT, København",
+        date: "Jan 6 - 19.00",
+        price: "329kr",
+        image: "./assets/images/event6.png"
+    }
+];
 
 /* ========================================
    NAVIGATION
 ======================================== */
 
 const navigationItems = [
-    {
-        name: "Hjem",
-        route: "home",
-        icon: "hjem"
-    },
-    {
-        name: "Udforsk",
-        route: "explore",
-        icon: "udforsk"
-    },
-    {
-        name: "Favoritter",
-        route: "favorites",
-        icon: "favorit"
-    },
-    {
-        name: "Billetter",
-        route: "tickets",
-        icon: "billetter"
-    },
-    {
-        name: "Profil",
-        route: "profile",
-        icon: "profil"
-    }
+    { name: "Hjem", route: "home", icon: "hjem" },
+    { name: "Udforsk", route: "explore", icon: "udforsk" },
+    { name: "Favoritter", route: "favorites", icon: "favorit" },
+    { name: "Billetter", route: "tickets", icon: "billetter" },
+    { name: "Profil", route: "profile", icon: "profil" }
 ];
 
-
 function renderNavigation(activeRoute) {
-
-    navigation.innerHTML = navigationItems.map(item => {
-
+    navigation.innerHTML = navigationItems.map((item) => {
         const isActive = item.route === activeRoute;
 
         return `
@@ -71,240 +100,245 @@ function renderNavigation(activeRoute) {
                 <span class="nav-icon">
                     ${icon(item.icon)}
                 </span>
-
-                <span class="nav-label">
-                    ${item.name}
-                </span>
+                <span class="nav-label">${item.name}</span>
             </a>
         `;
-
     }).join("");
-
 }
-
 
 /* ========================================
    HEADER
 ======================================== */
 
-function renderHeader(title, subtitle = "") {
-
+function renderHeaderHome() {
     header.innerHTML = `
         <div class="header-content">
 
             <div class="header-text">
-                <h1>${title}</h1>
+                <h1>Godaften, Navn</h1>
 
-                ${subtitle ? `<p>${subtitle}</p>` : ""}
+                <button class="city-button" type="button">
+                    <span>Udforsk oplevelser i</span>
+                    <span class="city-name">København</span>
+                    ${icon("lille-pil", "icon-small")}
+                </button>
             </div>
 
-            <a
-                href="#notifications"
+            <button
                 class="notification-button"
                 aria-label="Notifikationer"
+                type="button"
             >
                 ${icon("notifikation")}
-            </a>
+            </button>
 
         </div>
     `;
-
 }
 
+function renderHeader(title) {
+    header.innerHTML = `
+        <div class="header-content">
+            <div class="header-text">
+                <h1>${title}</h1>
+            </div>
+
+            <button
+                class="notification-button"
+                aria-label="Notifikationer"
+                type="button"
+            >
+                ${icon("notifikation")}
+            </button>
+        </div>
+    `;
+}
 
 /* ========================================
-   HOME VIEW
+   COMPONENTS
+======================================== */
+
+function renderCategory(name, iconName) {
+    return `
+        <a href="#explore" class="category-item">
+            <div class="category-icon">
+                ${icon(iconName)}
+            </div>
+            <span>${name}</span>
+        </a>
+    `;
+}
+
+function renderEventCard(event) {
+    return `
+        <article class="event-card">
+            <div class="event-card-image-wrapper">
+                <img
+                    src="${event.image}"
+                    alt="${event.title}"
+                    class="event-card-image"
+                >
+
+                <button
+                    class="favorite-button"
+                    type="button"
+                    aria-label="Tilføj til favoritter"
+                >
+                    ${icon("likefør")}
+                </button>
+            </div>
+
+            <div class="event-card-content">
+                <h3 class="event-card-title">${event.title}</h3>
+
+                <div class="event-card-meta">
+                    <span class="event-meta-item">
+                        ${icon("udforsk", "icon-small meta-icon")}
+                        ${event.location}
+                    </span>
+
+                    <span class="event-meta-item">
+                        ${icon("ur", "icon-small meta-icon")}
+                        ${event.date}
+                    </span>
+                </div>
+
+                <p class="event-card-price">
+                    ${event.price}
+                    <span>/pr. person</span>
+                </p>
+            </div>
+        </article>
+    `;
+}
+
+function renderEventGrid(events) {
+    return `
+        <div class="event-grid">
+            ${events.map(renderEventCard).join("")}
+        </div>
+    `;
+}
+
+/* ========================================
+   VIEWS
 ======================================== */
 
 function renderHome() {
-
-    renderHeader(
-        "Velkommen til Eventa",
-        "Find oplevelser i nærheden af dig"
-    );
+    renderHeaderHome();
 
     app.innerHTML = `
         <section class="search-section">
-
-            <form class="search-bar" id="home-search">
-
+            <form class="search-bar">
                 ${icon("search", "icon-medium")}
-
                 <input
                     type="search"
-                    name="query"
-                    aria-label="Søg efter events"
                     placeholder="Søg events, arrangører m.m."
+                    aria-label="Søg events"
                 >
-
             </form>
 
             <button
                 class="filter-button"
-                aria-label="Filtrer events"
                 type="button"
+                aria-label="Filtrer"
             >
                 ${icon("filter")}
             </button>
-
         </section>
 
         <section class="section">
-
             <div class="section-heading">
                 <h2>Kategorier</h2>
-
                 <a href="#explore">Se alle</a>
             </div>
 
             <div class="category-grid">
-
                 ${renderCategory("Musik", "musik")}
                 ${renderCategory("Foredrag", "foredrag")}
                 ${renderCategory("Comedy", "comedy")}
                 ${renderCategory("Udstillinger", "udstillinger")}
-
             </div>
-
         </section>
 
         <section class="section">
-
             <div class="section-heading">
                 <h2>Specielt til dig</h2>
                 <a href="#explore">Se alle</a>
             </div>
 
-            <div id="recommended-events"></div>
-
+            ${renderEventGrid(featuredEvents)}
         </section>
 
         <section class="section">
-
             <div class="section-heading">
                 <h2>Det sker i weekenden</h2>
                 <a href="#explore">Se alle</a>
             </div>
 
-            <div id="weekend-events"></div>
-
+            ${renderEventGrid(weekendEvents)}
         </section>
     `;
-
 }
-
-
-/* ========================================
-   CATEGORY COMPONENT
-======================================== */
-
-function renderCategory(name, iconName) {
-
-    return `
-        <a
-            href="#explore?category=${encodeURIComponent(name)}"
-            class="category-item"
-        >
-
-            <div class="category-icon">
-                ${icon(iconName)}
-            </div>
-
-            <span>${name}</span>
-
-        </a>
-    `;
-
-}
-
-
-/* ========================================
-   EXPLORE VIEW
-======================================== */
 
 function renderExplore() {
-
     renderHeader("Udforsk kategorier");
 
     app.innerHTML = `
         <section class="section">
-
             <div class="category-grid">
-
                 ${renderCategory("Musik", "musik")}
                 ${renderCategory("Foredrag", "foredrag")}
                 ${renderCategory("Comedy", "comedy")}
                 ${renderCategory("Udstillinger", "udstillinger")}
-
             </div>
-
         </section>
 
-        <section id="explore-events"></section>
+        <section class="section">
+            <div class="section-heading">
+                <h2>Populære events</h2>
+            </div>
+
+            ${renderEventGrid([...featuredEvents, ...weekendEvents])}
+        </section>
     `;
-
 }
-
-
-/* ========================================
-   FAVORITES VIEW
-======================================== */
 
 function renderFavorites() {
-
     renderHeader("Dine favoritter");
-
     app.innerHTML = `
-        <section id="favorite-events"></section>
+        <section class="section empty-state">
+            <p>Du har ingen favoritter endnu.</p>
+        </section>
     `;
-
 }
-
-
-/* ========================================
-   TICKETS VIEW
-======================================== */
 
 function renderTickets() {
-
     renderHeader("Dine billetter");
-
     app.innerHTML = `
-        <section id="user-tickets"></section>
+        <section class="section empty-state">
+            <p>Du har ingen billetter endnu.</p>
+        </section>
     `;
-
 }
-
-
-/* ========================================
-   PROFILE VIEW
-======================================== */
 
 function renderProfile() {
-
     renderHeader("Profil");
-
     app.innerHTML = `
-        <section id="user-profile"></section>
+        <section class="section empty-state">
+            <p>Profilindhold kommer her.</p>
+        </section>
     `;
-
 }
-
-
-/* ========================================
-   NOTIFICATIONS VIEW
-======================================== */
 
 function renderNotifications() {
-
     renderHeader("Notifikationer");
-
     app.innerHTML = `
-        <section id="user-notifications"></section>
+        <section class="section empty-state">
+            <p>Ingen nye notifikationer.</p>
+        </section>
     `;
-
 }
-
 
 /* ========================================
    ROUTER
@@ -319,27 +353,14 @@ const routes = {
     notifications: renderNotifications
 };
 
-
 function router() {
+    const hash = window.location.hash.slice(1) || "home";
+    const route = routes[hash] ? hash : "home";
 
-    const hash = window.location.hash.slice(1);
-    const route = hash.split("?")[0] || "home";
-
-    const renderView = routes[route] || renderHome;
-
-    renderView();
-
-    renderNavigation(routes[route] ? route : "home");
-
+    routes[route]();
+    renderNavigation(route);
     window.scrollTo(0, 0);
-
 }
 
-
-/* ========================================
-   INITIALIZATION
-======================================== */
-
 window.addEventListener("hashchange", router);
-
 document.addEventListener("DOMContentLoaded", router);
