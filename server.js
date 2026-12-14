@@ -2,9 +2,9 @@ import express from "express";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
-
-import db from "./database.js";
-
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import db, { seedAdmin } from "./database.js";
 import bcrypt from "bcryptjs";
 import session from "express-session";
 
@@ -14,6 +14,8 @@ import session from "express-session";
 ======================================== */
 
 dotenv.config();
+
+seedAdmin();
 
 const app = express();
 
@@ -732,6 +734,1195 @@ app.delete(
     }
 );
 
+/* ========================================
+   ADMIN AUTHORIZATION
+======================================== */
+
+function requireAdmin(req, res, next) {
+
+    requireUser(req, res, () => {
+
+        if (req.user.role !== "admin") {
+
+            return res.status(403).json({
+                message: "Du har ikke administratoradgang."
+            });
+
+        }
+
+        next();
+
+    });
+
+}
+
+
+/* ========================================
+   ADMIN / NOTIFICATION HELPER
+======================================== */
+
+function createNotification({
+    userId = null,
+    eventId = null,
+    type,
+    title,
+    message
+}) {
+
+    db.prepare(`
+        INSERT INTO notifications (
+            user_id,
+            event_id,
+            type,
+            title,
+            message,
+            created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+        userId,
+        eventId,
+        type,
+        title,
+        message,
+        new Date().toISOString()
+    );
+
+}
+
+/* ========================================
+   NOTIFY REGISTERED PARTICIPANTS
+======================================== */
+
+function notifyEventParticipants(
+    eventId,
+    type,
+    title,
+    message
+) {
+
+    const participants = db.prepare(`
+
+        SELECT user_id
+
+        FROM registrations
+
+        WHERE event_id = ?
+
+    `).all(eventId);
+
+
+    for (const participant of participants) {
+
+        createNotification({
+
+            userId: participant.user_id,
+
+            eventId,
+
+            type,
+
+            title,
+
+            message
+
+        });
+
+    }
+
+}
+
+
+/* ========================================
+   ADMIN / DASHBOARD
+======================================== */
+
+app.get("/api/admin/dashboard", requireAdmin, (req, res) => {
+
+    const events = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM events
+    `).get().count;
+
+    const users = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM users
+        WHERE role = 'user'
+    `).get().count;
+
+    const registrations = db.prepare(`
+        SELECT COUNT(*) AS count
+        FROM registrations
+    `).get().count;
+
+    const upcomingEvents = db.prepare(`
+        ${eventQuery}
+
+        WHERE julianday(events.event_date)
+            > julianday('now')
+    `).all();
+
+    const availableSpots = upcomingEvents.reduce(
+        (total, event) => {
+
+            const formatted = formatEvent(event);
+
+            return total + (
+                formatted.registration_open
+                    ? formatted.available_spots
+                    : 0
+            );
+
+        },
+        0
+    );
+
+    res.json({
+        events,
+        users,
+        registrations,
+        availableSpots
+    });
+
+});
+
+
+/* ========================================
+   ADMIN / GET EVENTS
+======================================== */
+
+app.get("/api/admin/events", requireAdmin, (req, res) => {
+
+    const events = db.prepare(`
+        ${eventQuery}
+
+        ORDER BY events.id DESC
+    `).all();
+
+    res.json(events.map(formatEvent));
+
+});
+
+
+/* ========================================
+   ADMIN / VALIDATE EVENT
+======================================== */
+
+function validateAdminEvent(body) {
+
+    const data = body || {};
+
+    const event = {
+
+        title: String(data.title || "").trim(),
+
+        description: String(data.description || "").trim(),
+
+        category: String(data.category || "").trim(),
+
+        location: String(data.location || "").trim(),
+
+        city: String(data.city || "").trim(),
+
+        event_date: String(data.event_date || ""),
+
+        registration_deadline:
+            String(data.registration_deadline || ""),
+
+        max_participants: Number(data.max_participants),
+
+        price: Number(data.price),
+
+        price_from:
+            data.price_from === true ||
+            data.price_from === 1 ||
+            data.price_from === "1"
+                ? 1
+                : 0,
+
+        image: String(data.image || "").trim()
+
+    };
+
+
+    const categories = [
+        "Musik",
+        "Comedy",
+        "Foredrag",
+        "Udstillinger"
+    ];
+
+
+    if (
+        !event.title ||
+        !event.description ||
+        !event.location ||
+        !event.city
+    ) {
+        return {
+            error: "Udfyld alle påkrævede felter."
+        };
+    }
+
+
+    if (
+        event.title.length > 150 ||
+        event.description.length > 10000 ||
+        event.location.length > 200 ||
+        event.city.length > 100
+    ) {
+        return {
+            error: "Et eller flere tekstfelter er for lange."
+        };
+    }
+
+
+    if (!categories.includes(event.category)) {
+        return {
+            error: "Vælg en gyldig kategori."
+        };
+    }
+
+
+    const eventDate = new Date(event.event_date);
+
+    const deadline = new Date(
+        event.registration_deadline
+    );
+
+
+    if (
+        !Number.isFinite(eventDate.getTime()) ||
+        !Number.isFinite(deadline.getTime())
+    ) {
+        return {
+            error: "Indtast gyldige datoer."
+        };
+    }
+
+
+    if (deadline.getTime() >= eventDate.getTime()) {
+
+        return {
+            error: "Tilmeldingsfristen skal være før eventstart."
+        };
+
+    }
+
+
+    if (
+        !Number.isSafeInteger(event.max_participants) ||
+        event.max_participants < 1
+    ) {
+        return {
+            error: "Deltagerantal skal være mindst 1."
+        };
+    }
+
+
+    if (
+        !Number.isSafeInteger(event.price) ||
+        event.price < 0
+    ) {
+        return {
+            error: "Prisen skal være et positivt heltal eller 0."
+        };
+    }
+
+
+    if (
+        event.image &&
+        !/^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$/i.test(event.image)
+    ) {
+        return {
+            error: "Ugyldigt billednavn."
+        };
+    }
+
+
+    if (
+        event.image &&
+        !fs.existsSync(
+            path.join(
+                __dirname,
+                "public",
+                "assets",
+                "images",
+                event.image
+            )
+        )
+    ) {
+        return {
+            error: "Det valgte billede findes ikke."
+        };
+    }
+
+
+    event.event_date = eventDate.toISOString();
+
+    event.registration_deadline = deadline.toISOString();
+
+    return { event };
+
+}
+
+
+/* ========================================
+   ADMIN / UPLOAD IMAGE
+======================================== */
+
+app.post(
+    "/api/admin/upload",
+    requireAdmin,
+
+    express.raw({
+        type: [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+        ],
+        limit: "5mb"
+    }),
+
+    (req, res) => {
+
+        const file = req.body;
+
+        if (!Buffer.isBuffer(file) || !file.length) {
+
+            return res.status(400).json({
+                message: "Vælg et gyldigt billede."
+            });
+
+        }
+
+        const contentType = req.get("Content-Type");
+
+        let extension = null;
+
+
+        if (
+            contentType === "image/png" &&
+            file.subarray(0, 8).equals(
+                Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+            )
+        ) {
+            extension = "png";
+        }
+
+
+        if (
+            contentType === "image/jpeg" &&
+            file[0] === 255 &&
+            file[1] === 216 &&
+            file[2] === 255
+        ) {
+            extension = "jpg";
+        }
+
+
+        if (
+            contentType === "image/webp" &&
+            file.toString("ascii", 0, 4) === "RIFF" &&
+            file.toString("ascii", 8, 12) === "WEBP"
+        ) {
+            extension = "webp";
+        }
+
+
+        if (!extension) {
+
+            return res.status(400).json({
+                message: "Billedet skal være PNG, JPG eller WebP."
+            });
+
+        }
+
+
+        const filename = `${randomUUID()}.${extension}`;
+
+        const directory = path.join(
+            __dirname,
+            "public",
+            "assets",
+            "images"
+        );
+
+        fs.mkdirSync(directory, {
+            recursive: true
+        });
+
+        fs.writeFileSync(
+            path.join(directory, filename),
+            file
+        );
+
+        res.status(201).json({
+            image: filename
+        });
+
+    }
+);
+
+
+/* ========================================
+   ADMIN / CREATE EVENT
+======================================== */
+
+const createAdminEvent = db.transaction(event => {
+
+    const result = db.prepare(`
+
+        INSERT INTO events (
+            title,
+            description,
+            category,
+            location,
+            city,
+            event_date,
+            registration_deadline,
+            max_participants,
+            price,
+            price_from,
+            image
+        )
+
+        VALUES (
+            @title,
+            @description,
+            @category,
+            @location,
+            @city,
+            @event_date,
+            @registration_deadline,
+            @max_participants,
+            @price,
+            @price_from,
+            @image
+        )
+
+    `).run(event);
+
+
+    const eventId = Number(result.lastInsertRowid);
+
+
+    notifyEventParticipants(
+
+        eventId,
+
+        "event_updated",
+
+        "Event opdateret",
+
+        `Der er foretaget ændringer i ${event.title}. Se eventet for de opdaterede oplysninger.`
+
+    );
+
+
+    return eventId;
+
+});
+
+
+app.post("/api/admin/events", requireAdmin, (req, res) => {
+
+    const result = validateAdminEvent(req.body);
+
+    if (result.error) {
+        return res.status(400).json({
+            message: result.error
+        });
+    }
+
+    const eventId = createAdminEvent.immediate(
+        result.event
+    );
+
+    res.status(201).json({
+        id: eventId,
+        message: "Eventet er oprettet."
+    });
+
+});
+
+
+/* ========================================
+   ADMIN / UPDATE EVENT
+======================================== */
+
+const updateAdminEvent = db.transaction((eventId, event) => {
+
+    const existingEvent = db.prepare(`
+        ${eventQuery}
+        WHERE events.id = ?
+    `).get(eventId);
+
+
+    if (!existingEvent) {
+        return {
+            status: 404,
+            message: "Eventet findes ikke."
+        };
+    }
+
+
+    if (
+        event.max_participants <
+        existingEvent.participant_count
+    ) {
+        return {
+            status: 409,
+            message: "Deltagerantal kan ikke være lavere end antallet af tilmeldte."
+        };
+    }
+
+
+    db.prepare(`
+
+        UPDATE events
+
+        SET
+            title = @title,
+            description = @description,
+            category = @category,
+            location = @location,
+            city = @city,
+            event_date = @event_date,
+            registration_deadline = @registration_deadline,
+            max_participants = @max_participants,
+            price = @price,
+            price_from = @price_from,
+            image = @image,
+            updated_at = @updated_at
+
+        WHERE id = @id
+
+    `).run({
+
+        ...event,
+
+        id: eventId,
+
+        updated_at: new Date().toISOString()
+
+    });
+
+
+    createNotification({
+
+        eventId,
+
+        type: "event_updated",
+
+        title: "Event opdateret",
+
+        message: `Der er foretaget ændringer i ${event.title}.`
+
+    });
+
+
+    return {
+        status: 200,
+        message: "Eventet er opdateret."
+    };
+
+});
+
+
+app.put(
+    "/api/admin/events/:id",
+    requireAdmin,
+    (req, res) => {
+
+        const eventId = Number(req.params.id);
+
+        const result = validateAdminEvent(req.body);
+
+        if (result.error) {
+            return res.status(400).json({
+                message: result.error
+            });
+        }
+
+        const updated = updateAdminEvent.immediate(
+            eventId,
+            result.event
+        );
+
+        res.status(updated.status).json({
+            message: updated.message
+        });
+
+    }
+);
+
+
+/* ========================================
+   ADMIN / DELETE EVENT
+======================================== */
+
+const deleteAdminEvent = db.transaction(eventId => {
+
+    const event = db.prepare(`
+        SELECT id, title
+        FROM events
+        WHERE id = ?
+    `).get(eventId);
+
+
+    if (!event) {
+        return false;
+    }
+
+
+    createNotification({
+
+        eventId,
+
+        type: "event_deleted",
+
+        title: "Event slettet",
+
+        message: `${event.title} er blevet slettet. Eventuelle tilmeldinger er annulleret.`
+
+    });
+
+
+    db.prepare(`
+        DELETE FROM events
+        WHERE id = ?
+    `).run(eventId);
+
+
+    return true;
+
+});
+
+
+app.delete(
+    "/api/admin/events/:id",
+    requireAdmin,
+    (req, res) => {
+
+        const deleted = deleteAdminEvent.immediate(
+            Number(req.params.id)
+        );
+
+
+        if (!deleted) {
+
+            return res.status(404).json({
+                message: "Eventet findes ikke."
+            });
+
+        }
+
+
+        res.json({
+            message: "Eventet er slettet."
+        });
+
+    }
+);
+
+
+/* ========================================
+   ADMIN / GET USERS
+======================================== */
+
+app.get("/api/admin/users", requireAdmin, (req, res) => {
+
+    const users = db.prepare(`
+
+        SELECT
+            users.id,
+            users.name,
+            users.email,
+            users.role,
+            users.created_at,
+
+            (
+                SELECT COUNT(*)
+                FROM registrations
+                WHERE registrations.user_id = users.id
+            ) AS registration_count
+
+        FROM users
+
+        WHERE users.role = 'user'
+
+        ORDER BY users.name ASC
+
+    `).all();
+
+
+    res.json(users);
+
+});
+
+
+/* ========================================
+   ADMIN / GET USER DETAILS
+======================================== */
+
+app.get(
+    "/api/admin/users/:id",
+    requireAdmin,
+    (req, res) => {
+
+        const userId = Number(req.params.id);
+
+
+        const user = db.prepare(`
+
+            SELECT
+                id,
+                name,
+                email,
+                role,
+                created_at,
+                last_login
+
+            FROM users
+
+            WHERE id = ?
+            AND role = 'user'
+
+        `).get(userId);
+
+
+        if (!user) {
+
+            return res.status(404).json({
+                message: "Brugeren findes ikke."
+            });
+
+        }
+
+
+        const registrations = db.prepare(`
+
+            SELECT
+                events.*,
+
+                registrations.id AS registration_id,
+
+                registrations.created_at AS registered_at
+
+            FROM registrations
+
+            INNER JOIN events
+                ON events.id = registrations.event_id
+
+            WHERE registrations.user_id = ?
+
+            ORDER BY julianday(events.event_date) ASC
+
+        `).all(userId);
+
+
+        res.json({
+            user,
+            registrations
+        });
+
+    }
+);
+
+
+/* ========================================
+   ADMIN / DELETE USER REGISTRATION
+======================================== */
+
+const deleteAdminRegistration = db.transaction(registrationId => {
+
+    const registration = db.prepare(`
+
+        SELECT
+            registrations.id,
+            registrations.user_id,
+            registrations.event_id,
+            events.title
+
+        FROM registrations
+
+        INNER JOIN events
+            ON events.id = registrations.event_id
+
+        WHERE registrations.id = ?
+
+    `).get(registrationId);
+
+
+    if (!registration) {
+        return false;
+    }
+
+
+    db.prepare(`
+
+        DELETE FROM registrations
+        WHERE id = ?
+
+    `).run(registrationId);
+
+
+    createNotification({
+
+        userId: registration.user_id,
+
+        eventId: registration.event_id,
+
+        type: "registration_deleted",
+
+        title: "Tilmelding annulleret",
+
+        message: `Din tilmelding til ${registration.title} er blevet fjernet af en administrator.`
+
+    });
+
+
+    return true;
+
+});
+
+
+app.delete(
+    "/api/admin/registrations/:id",
+    requireAdmin,
+    (req, res) => {
+
+        const deleted = deleteAdminRegistration.immediate(
+            Number(req.params.id)
+        );
+
+
+        if (!deleted) {
+
+            return res.status(404).json({
+                message: "Tilmeldingen findes ikke."
+            });
+
+        }
+
+
+        res.json({
+            message: "Tilmeldingen er slettet."
+        });
+
+    }
+);
+
+/* ========================================
+   NOTIFICATIONS / VISIBILITY
+======================================== */
+
+const notificationVisibility = `
+
+    (
+        n.user_id = @userId
+
+        OR
+
+        (
+            n.user_id IS NULL
+
+            AND n.type = 'event_created'
+
+            AND julianday(n.created_at) >= (
+                SELECT julianday(created_at)
+                FROM users
+                WHERE id = @userId
+            )
+        )
+    )
+
+`;
+
+
+/* ========================================
+   GET USER NOTIFICATIONS
+======================================== */
+
+app.get(
+    "/api/notifications",
+    requireMember,
+    (req, res) => {
+
+        const userId = req.user.id;
+
+        const previousLogin =
+            req.session.previousLogin || null;
+
+
+        const notifications = db.prepare(`
+
+            SELECT
+
+                n.*,
+
+                CASE
+                    WHEN nr.notification_id IS NULL
+                    THEN 0
+                    ELSE 1
+                END AS is_read,
+
+                CASE
+                    WHEN e.id IS NOT NULL
+                    THEN 1
+                    ELSE 0
+                END AS event_exists,
+
+                CASE
+                    WHEN @previousLogin IS NULL
+                    THEN 1
+
+                    WHEN julianday(n.created_at)
+                        > julianday(@previousLogin)
+                    THEN 1
+
+                    ELSE 0
+                END AS since_last_login
+
+            FROM notifications n
+
+            LEFT JOIN notification_reads nr
+
+                ON nr.notification_id = n.id
+
+                AND nr.user_id = @userId
+
+            LEFT JOIN events e
+
+                ON e.id = n.event_id
+
+            WHERE ${notificationVisibility}
+
+            ORDER BY
+                julianday(n.created_at) DESC,
+                n.id DESC
+
+        `).all({
+
+            userId,
+
+            previousLogin
+
+        });
+
+
+        const unreadCount = notifications.filter(
+
+            notification => !notification.is_read
+
+        ).length;
+
+
+        const newSinceLoginCount = notifications.filter(
+
+            notification => notification.since_last_login
+
+        ).length;
+
+
+        res.json({
+
+            notifications,
+
+            unread_count: unreadCount,
+
+            new_since_last_login: newSinceLoginCount
+
+        });
+
+    }
+);
+
+
+/* ========================================
+   GET UNREAD COUNT
+======================================== */
+
+app.get(
+    "/api/notifications/unread-count",
+    requireMember,
+    (req, res) => {
+
+        const result = db.prepare(`
+
+            SELECT COUNT(*) AS count
+
+            FROM notifications n
+
+            LEFT JOIN notification_reads nr
+
+                ON nr.notification_id = n.id
+
+                AND nr.user_id = @userId
+
+            WHERE ${notificationVisibility}
+
+            AND nr.notification_id IS NULL
+
+        `).get({
+
+            userId: req.user.id
+
+        });
+
+
+        res.json({
+
+            unread_count: result.count
+
+        });
+
+    }
+);
+
+
+/* ========================================
+   MARK ALL NOTIFICATIONS AS READ
+======================================== */
+
+app.patch(
+    "/api/notifications/read-all",
+    requireMember,
+    (req, res) => {
+
+        db.prepare(`
+
+            INSERT OR IGNORE INTO notification_reads (
+
+                user_id,
+
+                notification_id,
+
+                read_at
+
+            )
+
+            SELECT
+
+                @userId,
+
+                n.id,
+
+                @readAt
+
+            FROM notifications n
+
+            WHERE ${notificationVisibility}
+
+        `).run({
+
+            userId: req.user.id,
+
+            readAt: new Date().toISOString()
+
+        });
+
+
+        res.json({
+
+            message: "Alle notifikationer er markeret som læst."
+
+        });
+
+    }
+);
+
+
+/* ========================================
+   MARK SINGLE NOTIFICATION AS READ
+======================================== */
+
+app.patch(
+    "/api/notifications/:id/read",
+    requireMember,
+    (req, res) => {
+
+        const notificationId = Number(req.params.id);
+
+
+        if (
+            !Number.isSafeInteger(notificationId) ||
+            notificationId < 1
+        ) {
+
+            return res.status(400).json({
+
+                message: "Ugyldig notifikation."
+
+            });
+
+        }
+
+
+        const notification = db.prepare(`
+
+            SELECT n.id
+
+            FROM notifications n
+
+            WHERE n.id = @notificationId
+
+            AND ${notificationVisibility}
+
+        `).get({
+
+            userId: req.user.id,
+
+            notificationId
+
+        });
+
+
+        if (!notification) {
+
+            return res.status(404).json({
+
+                message: "Notifikationen findes ikke."
+
+            });
+
+        }
+
+
+        db.prepare(`
+
+            INSERT OR IGNORE INTO notification_reads (
+
+                user_id,
+
+                notification_id,
+
+                read_at
+
+            )
+
+            VALUES (?, ?, ?)
+
+        `).run(
+
+            req.user.id,
+
+            notificationId,
+
+            new Date().toISOString()
+
+        );
+
+
+        res.json({
+
+            message: "Notifikationen er markeret som læst."
+
+        });
+
+    }
+);
 
 /* ========================================
    API / ERROR HANDLING

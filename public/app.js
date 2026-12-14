@@ -18,8 +18,14 @@ import {
     loginUser,
     logoutUser,
     updateProfile,
-    escapeHTML
+    escapeHTML,
+    apiRequest
 } from "./auth.js";
+
+import {
+    renderAdmin,
+    adminNavigationItems
+} from "./admin.js";
 
 
 /* ========================================
@@ -40,6 +46,9 @@ let registrationIds = new Set();
 let navigationId = 0;
 let returnRoute = "home";
 
+let unreadNotifications = 0;
+let notificationRequestId = 0;
+
 
 /* ========================================
    THEME MANAGEMENT
@@ -56,7 +65,6 @@ if (!["light", "dark", "system"].includes(currentTheme)) {
     currentTheme = "light";
 }
 
-
 function applyTheme() {
 
     const theme = currentTheme === "system"
@@ -66,7 +74,6 @@ function applyTheme() {
     document.documentElement.dataset.theme = theme;
 
 }
-
 
 function setTheme(theme) {
 
@@ -82,7 +89,6 @@ function setTheme(theme) {
 
 }
 
-
 function getThemeLabel() {
 
     const labels = {
@@ -95,7 +101,6 @@ function getThemeLabel() {
 
 }
 
-
 systemTheme.addEventListener("change", () => {
 
     if (currentTheme === "system") {
@@ -103,7 +108,6 @@ systemTheme.addEventListener("change", () => {
     }
 
 });
-
 
 applyTheme();
 
@@ -148,8 +152,9 @@ async function loadEvents() {
 
 }
 
-
 async function loadUserData() {
+
+    const userId = currentUser?.id;
 
     favoriteIds = new Set();
     registrationIds = new Set();
@@ -162,6 +167,8 @@ async function loadUserData() {
         getFavorites(),
         getRegistrations()
     ]);
+
+    if (currentUser?.id !== userId) return;
 
     favoriteIds = new Set(
         favorites.map(event => event.id)
@@ -199,6 +206,200 @@ function showToast(message) {
 
 
 /* ========================================
+   NOTIFICATION MANAGEMENT
+======================================== */
+
+async function refreshNotificationCount() {
+
+    const requestId = ++notificationRequestId;
+    const userId = currentUser?.id;
+
+    if (currentUser?.role !== "user") {
+
+        unreadNotifications = 0;
+
+        updateNotificationBadge();
+
+        return;
+
+    }
+
+    try {
+
+        const result = await apiRequest(
+            "/api/notifications/unread-count"
+        );
+
+        if (
+            currentUser?.id !== userId ||
+            requestId !== notificationRequestId
+        ) {
+            return;
+        }
+
+        unreadNotifications = result.unread_count;
+
+        updateNotificationBadge();
+
+    } catch (error) {
+
+        console.error(
+            "Kunne ikke hente notifikationer:",
+            error
+        );
+
+    }
+
+}
+
+
+/* Update notification indicator */
+
+function updateNotificationBadge() {
+
+    const hasUnread =
+        currentUser?.role === "user" &&
+        unreadNotifications > 0;
+
+    document.querySelectorAll(
+        ".notification-indicator"
+    ).forEach(indicator => {
+
+        indicator.hidden = !hasUnread;
+
+    });
+
+    document.querySelectorAll(
+        ".notification-button"
+    ).forEach(button => {
+
+        button.setAttribute(
+            "aria-label",
+            hasUnread
+                ? `Notifikationer, ${unreadNotifications} ulæste`
+                : "Notifikationer"
+        );
+
+    });
+
+}
+
+
+/* Notification button */
+
+function renderNotificationButton() {
+
+    const hasUnread =
+        currentUser?.role === "user" &&
+        unreadNotifications > 0;
+
+    return `
+        <a
+            href="#notifications"
+            class="notification-button"
+            aria-label="${
+                hasUnread
+                    ? `Notifikationer, ${unreadNotifications} ulæste`
+                    : "Notifikationer"
+            }"
+        >
+
+            ${icon("notifikation")}
+
+            <span
+                class="notification-indicator"
+                aria-hidden="true"
+                ${hasUnread ? "" : "hidden"}
+            ></span>
+
+        </a>
+    `;
+
+}
+
+
+/* Notification icons */
+
+function getNotificationIcon(type) {
+
+    const icons = {
+        event_created: "calendar",
+        event_updated: "edit",
+        event_deleted: "trash",
+        registration_deleted: "billetter"
+    };
+
+    return icons[type] || "notifikation";
+
+}
+
+
+/* Format notification time */
+
+function formatNotificationTime(value) {
+
+    const normalizedValue =
+        typeof value === "string" &&
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)
+
+            ? value.replace(" ", "T") + "Z"
+
+            : value;
+
+    const date = new Date(normalizedValue);
+
+    if (Number.isNaN(date.getTime())) {
+        return "Ukendt tidspunkt";
+    }
+
+    const difference = Math.max(
+        0,
+        Date.now() - date.getTime()
+    );
+
+    const minutes = Math.floor(difference / 60000);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+
+    if (minutes < 1) {
+        return "Lige nu";
+    }
+
+    if (minutes < 60) {
+
+        return minutes === 1
+            ? "For 1 minut siden"
+            : `For ${minutes} minutter siden`;
+
+    }
+
+    if (hours < 24) {
+
+        return hours === 1
+            ? "For 1 time siden"
+            : `For ${hours} timer siden`;
+
+    }
+
+    if (days < 7) {
+
+        return days === 1
+            ? "For 1 dag siden"
+            : `For ${days} dage siden`;
+
+    }
+
+    return date.toLocaleDateString("da-DK", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "Europe/Copenhagen"
+    });
+
+}
+
+
+/* ========================================
    NAVIGATION
 ======================================== */
 
@@ -211,7 +412,17 @@ const navigationItems = [
 ];
 
 
+/* ========================================
+   ROLE-BASED NAVIGATION
+======================================== */
+
 function renderNavigation(activeRoute) {
+
+    const isAdmin = currentUser?.role === "admin";
+
+    const items = isAdmin
+        ? adminNavigationItems
+        : navigationItems;
 
     navigation.hidden = [
         "event",
@@ -219,18 +430,34 @@ function renderNavigation(activeRoute) {
         "register"
     ].includes(activeRoute);
 
+    navigation.classList.toggle(
+        "admin-navigation",
+        isAdmin
+    );
+
     const profileRoutes = [
         "profile",
         "edit-profile",
         "theme",
-        "about"
+        "about",
+        "notifications"
     ];
 
-    const selectedRoute = profileRoutes.includes(activeRoute)
-        ? "profile"
-        : activeRoute;
+    let selectedRoute = activeRoute;
 
-    navigation.innerHTML = navigationItems.map(item => {
+    if (profileRoutes.includes(activeRoute)) {
+        selectedRoute = "profile";
+    }
+
+    if (activeRoute === "admin-event-form") {
+        selectedRoute = "admin-events";
+    }
+
+    if (activeRoute === "admin-user") {
+        selectedRoute = "admin-users";
+    }
+
+    navigation.innerHTML = items.map(item => {
 
         const isActive = item.route === selectedRoute;
 
@@ -240,6 +467,7 @@ function renderNavigation(activeRoute) {
                 class="nav-item ${isActive ? "active" : ""}"
                 ${isActive ? 'aria-current="page"' : ""}
             >
+
                 <span class="nav-icon">
                     ${icon(item.icon)}
                 </span>
@@ -247,6 +475,7 @@ function renderNavigation(activeRoute) {
                 <span class="nav-label">
                     ${item.name}
                 </span>
+
             </a>
         `;
 
@@ -270,19 +499,12 @@ function renderHeader(title) {
                 <h1>${escapeHTML(title)}</h1>
             </div>
 
-            <a
-                href="#notifications"
-                class="notification-button"
-                aria-label="Notifikationer"
-            >
-                ${icon("notifikation")}
-            </a>
+            ${renderNotificationButton()}
 
         </div>
     `;
 
 }
-
 
 function renderHeaderHome() {
 
@@ -307,13 +529,7 @@ function renderHeaderHome() {
 
             </div>
 
-            <a
-                href="#notifications"
-                class="notification-button"
-                aria-label="Notifikationer"
-            >
-                ${icon("notifikation")}
-            </a>
+            ${renderNotificationButton()}
 
         </div>
     `;
@@ -425,11 +641,21 @@ function renderEventCard(event) {
 
                 <a href="#event?id=${id}">
 
-                    <img
-                        src="${escapeHTML(event.image)}"
-                        alt="${escapeHTML(event.title)}"
-                        class="event-card-image"
-                    >
+                    ${event.image ? `
+
+                        <img
+                            src="${escapeHTML(event.image)}"
+                            alt="${escapeHTML(event.title)}"
+                            class="event-card-image"
+                        >
+
+                    ` : `
+
+                        <div class="event-image-placeholder">
+                            ${icon("calendar", "icon-large")}
+                        </div>
+
+                    `}
 
                 </a>
 
@@ -471,7 +697,6 @@ function renderEventCard(event) {
     `;
 
 }
-
 
 function renderEventGrid(events) {
 
@@ -662,6 +887,7 @@ function renderAuth(isRegister = false) {
             <form id="auth-form" class="auth-form">
 
                 ${isRegister ? `
+
                     <label>
                         Fulde navn
                         <input
@@ -674,6 +900,7 @@ function renderAuth(isRegister = false) {
                             maxlength="100"
                         >
                     </label>
+
                 ` : ""}
 
                 <label>
@@ -756,13 +983,21 @@ function renderAuth(isRegister = false) {
 
             }
 
+            unreadNotifications = 0;
+            notificationRequestId++;
+
+            await refreshNotificationCount();
+
             showToast(
                 isRegister
                     ? "Din bruger er nu oprettet."
                     : "Du er nu logget ind."
             );
 
-            window.location.hash = returnRoute;
+            window.location.hash = currentUser?.role === "admin"
+                ? "admin"
+                : returnRoute;
+
             returnRoute = "home";
 
         } catch (error) {
@@ -882,11 +1117,21 @@ async function renderEventDetails(params, requestId) {
 
             <div class="detail-hero">
 
-                <img
-                    src="${escapeHTML(event.image)}"
-                    class="detail-image"
-                    alt="${escapeHTML(event.title)}"
-                >
+                ${event.image ? `
+
+                    <img
+                        src="${escapeHTML(event.image)}"
+                        class="detail-image"
+                        alt="${escapeHTML(event.title)}"
+                    >
+
+                ` : `
+
+                    <div class="event-image-placeholder">
+                        ${icon("calendar", "icon-large")}
+                    </div>
+
+                `}
 
                 <div class="detail-top-actions">
 
@@ -939,9 +1184,11 @@ async function renderEventDetails(params, requestId) {
                 </div>
 
                 ${isRegistered ? `
+
                     <div class="registered-badge">
                         Du er tilmeldt dette event
                     </div>
+
                 ` : ""}
 
                 <section class="detail-section">
@@ -1061,9 +1308,14 @@ async function renderFavorites(requestId) {
     }
 
     if (currentUser.role !== "user") {
+
         renderHeader("Dine favoritter");
-        app.textContent = "Favoritter er for registrerede brugere.";
+
+        app.textContent =
+            "Favoritter er for registrerede brugere.";
+
         return;
+
     }
 
     const events = await getFavorites();
@@ -1131,9 +1383,14 @@ async function renderTickets(requestId) {
     }
 
     if (currentUser.role !== "user") {
+
         renderHeader("Dine billetter");
-        app.textContent = "Billetter er for registrerede brugere.";
+
+        app.textContent =
+            "Billetter er for registrerede brugere.";
+
         return;
+
     }
 
     const events = await getRegistrations();
@@ -1160,10 +1417,14 @@ async function renderTickets(requestId) {
                                 class="ticket-visual"
                             >
 
-                                <img
-                                    src="${escapeHTML(event.image)}"
-                                    alt=""
-                                >
+                                ${event.image ? `
+
+                                    <img
+                                        src="${escapeHTML(event.image)}"
+                                        alt=""
+                                    >
+
+                                ` : ""}
 
                                 <div class="ticket-overlay"></div>
 
@@ -1341,7 +1602,10 @@ function renderProfile() {
                     ${renderProfileItem(
                         "bell",
                         "Notifikationer",
-                        "notifications"
+                        "notifications",
+                        unreadNotifications > 0
+                            ? `${unreadNotifications} ulæste`
+                            : ""
                     )}
 
                     ${renderProfileItem(
@@ -1430,8 +1694,11 @@ function renderProfile() {
 function renderEditProfile() {
 
     if (!currentUser) {
+
         window.location.hash = "login";
+
         return;
+
     }
 
     renderHeader("Administrer profil");
@@ -1568,10 +1835,8 @@ function renderThemeSettings() {
                                 ? "selected"
                                 : ""
                         }"
-
                         data-action="set-theme"
                         data-theme="${theme.id}"
-
                         aria-pressed="${
                             currentTheme === theme.id
                         }"
@@ -1615,10 +1880,96 @@ function renderThemeSettings() {
 
 
 /* ========================================
+   NOTIFICATION CARD
+======================================== */
+
+function renderNotificationCard(notification) {
+
+    const isUnread = !notification.is_read;
+
+    const eventId = notification.event_exists
+        ? Number(notification.event_id)
+        : 0;
+
+    return `
+
+        <button
+            type="button"
+            class="notification-card ${
+                isUnread ? "unread" : ""
+            }"
+            data-action="read-notification"
+            data-id="${Number(notification.id)}"
+            data-event-id="${eventId}"
+        >
+
+            <div class="notification-card-icon">
+
+                ${icon(
+                    getNotificationIcon(notification.type)
+                )}
+
+            </div>
+
+            <div class="notification-card-content">
+
+                <div class="notification-card-heading">
+
+                    <h3>
+                        ${escapeHTML(notification.title)}
+                    </h3>
+
+                    ${isUnread ? `
+
+                        <span
+                            class="notification-unread-dot"
+                            aria-label="Ulæst"
+                        ></span>
+
+                    ` : ""}
+
+                </div>
+
+                <p>
+                    ${escapeHTML(notification.message)}
+                </p>
+
+                <span class="notification-time">
+
+                    ${escapeHTML(
+                        formatNotificationTime(
+                            notification.created_at
+                        )
+                    )}
+
+                </span>
+
+                ${eventId ? `
+
+                    <span class="notification-event-link">
+
+                        Se event
+
+                        ${icon("arrow", "icon-small")}
+
+                    </span>
+
+                ` : ""}
+
+            </div>
+
+        </button>
+
+    `;
+
+}
+
+
+/* ========================================
    NOTIFICATIONS VIEW
 ======================================== */
 
-function renderNotifications() {
+async function renderNotifications(requestId) {
 
     if (!currentUser) {
 
@@ -1631,23 +1982,166 @@ function renderNotifications() {
 
     }
 
+    if (currentUser.role !== "user") {
+
+        renderHeader("Notifikationer");
+
+        app.innerHTML = `
+
+            <section class="guest-view">
+
+                <h2>Ingen personlige notifikationer</h2>
+
+                <p>
+                    Du administrerer Eventa som administrator.
+                </p>
+
+            </section>
+
+        `;
+
+        return;
+
+    }
+
+    const userId = currentUser.id;
+
+    const result = await apiRequest(
+        "/api/notifications"
+    );
+
+    if (
+        requestId !== navigationId ||
+        currentUser?.id !== userId
+    ) {
+        return;
+    }
+
+    const notifications = result.notifications;
+
+    unreadNotifications = result.unread_count;
+
     renderHeader("Notifikationer");
 
-    app.innerHTML = `
-        <section class="guest-view">
+    if (!notifications.length) {
 
-            <div class="guest-icon">
-                ${icon("bell", "icon-large")}
+        app.innerHTML = `
+
+            <section class="guest-view">
+
+                <div class="guest-icon">
+                    ${icon("bell", "icon-large")}
+                </div>
+
+                <h2>Ingen notifikationer endnu</h2>
+
+                <p>
+                    Her får du besked om nye events
+                    og ændringer i dine tilmeldte events.
+                </p>
+
+                <a
+                    href="#explore"
+                    class="primary-button"
+                >
+                    Udforsk events
+                </a>
+
+            </section>
+
+        `;
+
+        updateNotificationBadge();
+
+        return;
+
+    }
+
+    const recentNotifications = notifications.filter(
+        notification => notification.since_last_login
+    );
+
+    const olderNotifications = notifications.filter(
+        notification => !notification.since_last_login
+    );
+
+    app.innerHTML = `
+
+        <section class="notifications-view">
+
+            <div class="notification-toolbar">
+
+                <span>
+
+                    ${unreadNotifications}
+
+                    ${
+                        unreadNotifications === 1
+                            ? "ulæst notifikation"
+                            : "ulæste notifikationer"
+                    }
+
+                </span>
+
+                ${unreadNotifications > 0 ? `
+
+                    <button
+                        type="button"
+                        data-action="read-all-notifications"
+                        class="notification-read-all"
+                    >
+                        Markér alle som læst
+                    </button>
+
+                ` : ""}
+
             </div>
 
-            <h2>Ingen notifikationer endnu</h2>
+            ${recentNotifications.length ? `
 
-            <p>
-                Her kommer opdateringer om dine events.
-            </p>
+                <section class="notification-section">
+
+                    <div class="section-heading">
+                        <h2>Siden sidste login</h2>
+                    </div>
+
+                    <div class="notification-list">
+
+                        ${recentNotifications
+                            .map(renderNotificationCard)
+                            .join("")}
+
+                    </div>
+
+                </section>
+
+            ` : ""}
+
+            ${olderNotifications.length ? `
+
+                <section class="notification-section">
+
+                    <div class="section-heading">
+                        <h2>Tidligere notifikationer</h2>
+                    </div>
+
+                    <div class="notification-list">
+
+                        ${olderNotifications
+                            .map(renderNotificationCard)
+                            .join("")}
+
+                    </div>
+
+                </section>
+
+            ` : ""}
 
         </section>
+
     `;
+
+    updateNotificationBadge();
 
 }
 
@@ -1700,7 +2194,6 @@ function redirectToLogin() {
 
 }
 
-
 function canUseMemberFeatures() {
 
     if (!currentUser) {
@@ -1713,7 +2206,9 @@ function canUseMemberFeatures() {
 
     if (currentUser.role !== "user") {
 
-        showToast("Denne funktion er for registrerede brugere.");
+        showToast(
+            "Denne funktion er for registrerede brugere."
+        );
 
         return false;
 
@@ -1817,11 +2312,16 @@ document.addEventListener("click", async event => {
 
         switch (action) {
 
+            /* Favorite */
+
             case "favorite":
 
                 await toggleFavorite(eventId);
+
                 break;
 
+
+            /* Register event */
 
             case "register-event": {
 
@@ -1850,6 +2350,8 @@ document.addEventListener("click", async event => {
             }
 
 
+            /* Cancel registration */
+
             case "cancel-registration":
 
                 if (!canUseMemberFeatures()) break;
@@ -1867,12 +2369,98 @@ document.addEventListener("click", async event => {
                 break;
 
 
+            /* Read single notification */
+
+            case "read-notification": {
+
+                if (!canUseMemberFeatures()) break;
+
+                const notificationId = Number(
+                    button.dataset.id
+                );
+
+                const linkedEventId = Number(
+                    button.dataset.eventId
+                );
+
+                if (
+                    !Number.isSafeInteger(notificationId) ||
+                    notificationId < 1
+                ) {
+                    throw new Error("Ugyldig notifikation.");
+                }
+
+                const userId = currentUser.id;
+                const currentNavigation = navigationId;
+
+                await apiRequest(
+                    `/api/notifications/${notificationId}/read`,
+                    "PATCH"
+                );
+
+                await refreshNotificationCount();
+
+                if (
+                    currentUser?.id !== userId ||
+                    currentNavigation !== navigationId
+                ) {
+                    break;
+                }
+
+                if (
+                    Number.isSafeInteger(linkedEventId) &&
+                    linkedEventId > 0
+                ) {
+
+                    window.location.hash =
+                        `event?id=${linkedEventId}`;
+
+                } else {
+
+                    await router();
+
+                }
+
+                break;
+
+            }
+
+
+            /* Read all notifications */
+
+            case "read-all-notifications":
+
+                if (!canUseMemberFeatures()) break;
+
+                await apiRequest(
+                    "/api/notifications/read-all",
+                    "PATCH"
+                );
+
+                await refreshNotificationCount();
+
+                showToast(
+                    "Alle notifikationer er markeret som læst."
+                );
+
+                await router();
+
+                break;
+
+
+            /* Logout */
+
             case "logout":
 
                 await logoutUser();
 
                 favoriteIds.clear();
                 registrationIds.clear();
+
+                unreadNotifications = 0;
+                notificationRequestId++;
+
+                updateNotificationBadge();
 
                 returnRoute = "home";
 
@@ -1883,12 +2471,16 @@ document.addEventListener("click", async event => {
                 break;
 
 
+            /* Profile settings */
+
             case "edit-profile":
 
                 window.location.hash = "edit-profile";
 
                 break;
 
+
+            /* Notifications */
 
             case "notifications":
 
@@ -1897,6 +2489,8 @@ document.addEventListener("click", async event => {
                 break;
 
 
+            /* About */
+
             case "about":
 
                 window.location.hash = "about";
@@ -1904,12 +2498,16 @@ document.addEventListener("click", async event => {
                 break;
 
 
+            /* Theme */
+
             case "theme":
 
                 window.location.hash = "theme";
 
                 break;
 
+
+            /* Set theme */
 
             case "set-theme":
 
@@ -1920,12 +2518,19 @@ document.addEventListener("click", async event => {
                 break;
 
 
+            /* Back */
+
             case "back":
 
-                window.location.hash = "explore";
+                window.location.hash =
+                    currentUser?.role === "admin"
+                        ? "admin-events"
+                        : "explore";
 
                 break;
 
+
+            /* Share event */
 
             case "share":
 
@@ -1966,6 +2571,8 @@ document.addEventListener("click", async event => {
                 break;
 
 
+            /* Filter */
+
             case "filter":
 
                 showToast("Vælg en kategori på Udforsk.");
@@ -2005,14 +2612,21 @@ document.addEventListener("submit", event => {
 
     const data = new FormData(event.target);
 
-    const query = String(data.get("query") || "").trim();
+    const query = String(
+        data.get("query") || ""
+    ).trim();
 
-    const route = `explore?query=${encodeURIComponent(query)}`;
+    const route =
+        `explore?query=${encodeURIComponent(query)}`;
 
     if (window.location.hash.slice(1) === route) {
+
         router();
+
     } else {
+
         window.location.hash = route;
+
     }
 
 });
@@ -2033,6 +2647,56 @@ async function router() {
 
     const params = new URLSearchParams(query);
 
+    const isAdmin = currentUser?.role === "admin";
+
+    const adminRoutes = [
+        "admin",
+        "admin-events",
+        "admin-event-form",
+        "admin-users",
+        "admin-user"
+    ];
+
+
+    /* Redirect administrators */
+
+    if (
+        isAdmin &&
+        ["home", "explore", "favorites", "tickets"].includes(route)
+    ) {
+
+        window.location.hash = "admin";
+
+        return;
+
+    }
+
+
+    /* Protect administrative routes */
+
+    if (adminRoutes.includes(route) && !isAdmin) {
+
+        if (!currentUser) {
+
+            returnRoute = hash;
+
+            window.location.hash = "login";
+
+        } else {
+
+            showToast("Du har ikke administratoradgang.");
+
+            window.location.hash = "home";
+
+        }
+
+        return;
+
+    }
+
+
+    /* Prepare view */
+
     header.hidden = false;
 
     app.classList.toggle(
@@ -2044,9 +2708,46 @@ async function router() {
 
     try {
 
-        await loadUserData();
+        /* Admin views */
+
+        if (adminRoutes.includes(route)) {
+
+            unreadNotifications = 0;
+
+            await renderAdmin(
+                route,
+                params,
+                {
+                    showToast,
+                    refresh: router,
+                    isCurrent: () =>
+                        requestId === navigationId
+                }
+            );
+
+            if (requestId === navigationId) {
+                window.scrollTo(0, 0);
+            }
+
+            return;
+
+        }
+
+
+        /* Regular user data and notifications */
+
+        await Promise.all([
+
+            loadUserData(),
+
+            refreshNotificationCount()
+
+        ]);
 
         if (requestId !== navigationId) return;
+
+
+        /* Load events */
 
         if (route === "home" || route === "explore") {
 
@@ -2055,6 +2756,9 @@ async function router() {
             if (requestId !== navigationId) return;
 
         }
+
+
+        /* Render view */
 
         switch (route) {
 
@@ -2123,7 +2827,7 @@ async function router() {
 
             case "notifications":
 
-                renderNotifications();
+                await renderNotifications(requestId);
 
                 break;
 
@@ -2144,22 +2848,19 @@ async function router() {
 
             default:
 
-                await loadEvents();
+                window.location.hash =
+                    isAdmin ? "admin" : "home";
 
-                if (requestId !== navigationId) return;
-
-                app.classList.remove("detail-mode");
-
-                renderHome();
-
-                renderNavigation("home");
-
-                break;
+                return;
 
         }
 
         if (requestId === navigationId) {
+
+            updateNotificationBadge();
+
             window.scrollTo(0, 0);
+
         }
 
     } catch (error) {
@@ -2172,20 +2873,27 @@ async function router() {
 
         renderHeader("Eventa");
 
-        renderNavigation("home");
+        renderNavigation(
+            isAdmin ? "admin" : "home"
+        );
 
         app.innerHTML = `
+
             <section class="empty-state">
 
                 <h2>Der opstod en fejl</h2>
 
                 <p>${escapeHTML(error.message)}</p>
 
-                <a href="#home" class="secondary-button">
+                <a
+                    href="#${isAdmin ? "admin" : "home"}"
+                    class="secondary-button"
+                >
                     Tilbage til forsiden
                 </a>
 
             </section>
+
         `;
 
     }
@@ -2216,3 +2924,56 @@ document.addEventListener("DOMContentLoaded", async () => {
     await router();
 
 });
+
+
+/* ========================================
+   AUTOMATIC NOTIFICATION CHECK
+======================================== */
+
+async function checkForNewNotifications() {
+
+    if (
+        currentUser?.role !== "user" ||
+        document.hidden
+    ) {
+        return;
+    }
+
+    await refreshNotificationCount();
+
+    const profileNotificationValue = document.querySelector(
+        '[data-action="notifications"] .profile-item-value'
+    );
+
+    if (profileNotificationValue) {
+
+        profileNotificationValue.textContent =
+            unreadNotifications > 0
+                ? `${unreadNotifications} ulæste`
+                : "";
+
+    }
+
+}
+
+
+setInterval(() => {
+
+    checkForNewNotifications();
+
+}, 30000);
+
+
+
+document.addEventListener(
+    "visibilitychange",
+    () => {
+
+        if (!document.hidden) {
+
+            checkForNewNotifications();
+
+        }
+
+    }
+);

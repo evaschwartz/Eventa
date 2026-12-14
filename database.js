@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
-
+import bcrypt from "bcryptjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -356,3 +356,88 @@ seedEvents();
 console.log("Eventa: Database connected.");
 
 export default db;
+
+/* ========================================
+   CREATE ADMIN ACCOUNT
+======================================== */
+
+export function seedAdmin() {
+
+    const name = process.env.ADMIN_NAME;
+    const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    const password = process.env.ADMIN_PASSWORD;
+
+    if (!name || !email || !password) {
+        console.log("Eventa: Admin credentials not configured.");
+        return;
+    }
+
+    const existingUser = db.prepare(`
+        SELECT id, role
+        FROM users
+        WHERE email = ?
+    `).get(email);
+
+    if (existingUser) {
+
+        if (existingUser.role !== "admin") {
+            throw new Error(
+                "Admin email is already used by a regular user."
+            );
+        }
+
+        return;
+    }
+
+    if (
+        password.length < 12 ||
+        Buffer.byteLength(password, "utf8") > 72
+    ) {
+        throw new Error(
+            "Admin password must contain at least 12 characters and max 72 bytes."
+        );
+    }
+
+    const passwordHash = bcrypt.hashSync(password, 12);
+
+    db.prepare(`
+        INSERT INTO users (
+            name,
+            email,
+            password_hash,
+            role
+        )
+        VALUES (?, ?, ?, 'admin')
+    `).run(name, email, passwordHash);
+
+    console.log("Eventa: Admin account created.");
+
+}
+
+/* ========================================
+   NOTIFICATION READ STATUS
+======================================== */
+
+db.exec(`
+
+    CREATE TABLE IF NOT EXISTS notification_reads (
+
+        user_id INTEGER NOT NULL,
+
+        notification_id INTEGER NOT NULL,
+
+        read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+        PRIMARY KEY (user_id, notification_id),
+
+        FOREIGN KEY (user_id)
+            REFERENCES users(id)
+            ON DELETE CASCADE,
+
+        FOREIGN KEY (notification_id)
+            REFERENCES notifications(id)
+            ON DELETE CASCADE
+
+    );
+
+`);

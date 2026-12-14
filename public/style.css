@@ -2255,6 +2255,724 @@ html[data-theme="dark"] #toast-container {
     margin-top: 28px;
 }
 
+/* ========================================
+   ADMIN / GENERAL
+======================================== */
+
+.admin-view {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+
+    padding-top: 12px;
+}
+
+.admin-view .section {
+    margin-top: 12px;
+}
+
+.admin-header-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+
+    border-radius: 50%;
+    background: var(--color-accent-light);
+}
+
+.admin-header-icon .icon {
+    filter: var(--filter-orange);
+}
+
+.full-width {
+    width: 100%;
+}
+
+
+/* ========================================
+   ADMIN / NAVIGATION
+======================================== */
+
+#navigation.admin-navigation {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+
+/* ========================================
+   ADMIN / DASHBOARD
+======================================== */
+
+.admin-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.admin-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+
+    min-width: 0;
+    min-height: 135px;
+
+    gap: 8px;
+    padding: 18px;
+
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+
+    box-shadow: 0 3px 12px var(--color-shadow);
+}
+
+.admin-stat .icon {
+    width: 24px;
+    height: 24px;
+
+    margin-bottom: 4px;
+
+    filter: var(--filter-orange);
+}
+
+.admin-stat strong {
+    color: var(--color-heading);
+
+    font-family: var(--font-heading);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.admin-stat span {
+    color: var(--color-muted);
+
+    font-size: 12px;
+}
+
+
+/* ========================================
+   ADMIN / CREATE BUTTON
+======================================== */
+
+.admin-create-button {
+    gap: 10px;
+    min-height: 48px;
+}
+
+.admin-create-button .icon,
+.admin-form .primary-button .icon {
+    filter: var(--filter-blue);
+}
+
+
+/* ========================================
+   ADMIN / SEARCH
+======================================== */
+
+.admin-search {
+    display: flex;
+    align-items: center;
+
+    gap: 10px;
+    padding: 0 14px;
+
+    min-height: 46px;
+
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.admin-search .icon {
+    filter: var(--filter-orange);
+}
+
+.admin-search input {
+    width: 100%;
+    min-width: 0;
+
+    border: none;
+    outline: none;
+
+    background: transparent;
+    color: var(--color-text);
+
+    font-size: 13px;
+}
+
+.admin-search input::placeholder {
+    color: var(--color-muted);
+}
+
+.admin-search:focus-within {
+    border-color: var(--color-accent);
+}
+
+
+/* ========================================
+   ADMIN / LIST HEADINGS
+======================================== */
+
+.admin-list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 12px;
+}
+
+.admin-list-heading h2 {
+    font-size: 16px;
+}
+
+.admin-list-heading span {
+    color: var(--color-muted);
+    font-size: 12px;
+}
+
+
+/* ========================================
+   ADMIN / EVENT LIST
+======================================== */
+
+.admin-event-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 14px;
+}
+
+.admin-event-card {
+    display: flex;
+    flex-direction: column;
+
+    gap: 14px;
+    padding: 14px;
+
+    background: var(--color-surface);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+
+    box-shadow: 0 3px 12px var(--color-shadow);
+}
+
+
+/* Event image and information */
+
+.admin-event-main {
+    display: flex;
+    align-items: center;
+
+    gap: 14px;
+}
+
+.admin-event-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 82px;
+    height: 82px;
+    flex-shrink: 0;
+
+    overflow: hidden;
+
+    border-radius: var(--radius-md);
+    background: var(--color-accent-light);
+}
+
+.admin-event-image img:not(.icon) {
+    width: 100%;
+    height: 100%;
+
+    object-fit: cover;
+}
+
+.admin-event-image .icon {
+    filter: var(--filter-orange);
+}
+
+.admin-event-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.admin-event-info h3 {
+    margin-bottom: 5px;
+
+    color: var(--color-heading);
+
+    font-size: 14px;
+    font-weight: 500;
+
+    overflow-wrap: anywhere;
+}
+
+.admin-event-info p {
+    color: var(--color-muted);
+
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+
+/* ========================================
+   ADMIN / EVENT STATUS
+======================================== */
+
+.admin-event-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    font-size: 11px;
+    color: var(--color-muted);
+}
+
+.admin-status {
+    display: inline-flex;
+    align-items: center;
+
+    padding: 5px 9px;
+
+    border-radius: 5px;
+
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.admin-status.open {
+    background: var(--color-success-background);
+    color: var(--color-success);
+}
+
+.admin-status.closed {
+    background: var(--color-background);
+    color: var(--color-muted);
+}
+
+
+/* ========================================
+   ADMIN / ACTION BUTTONS
+======================================== */
+
+.admin-event-actions {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    padding-top: 12px;
+
+    border-top: 1px solid var(--color-border);
+}
+
+.admin-action-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+
+    gap: 6px;
+    padding: 8px;
+
+    background: var(--color-background);
+    border-radius: 6px;
+
+    color: var(--color-text);
+    font-size: 11px;
+    font-weight: 500;
+
+    text-align: center;
+}
+
+.admin-action-button:hover {
+    background: var(--color-accent-light);
+}
+
+.admin-action-button .icon {
+    width: 14px;
+    height: 14px;
+}
+
+.admin-action-button.danger {
+    color: var(--color-error);
+}
+
+.admin-action-button.danger .icon {
+    filter: brightness(0)
+        saturate(100%)
+        invert(38%)
+        sepia(43%)
+        saturate(2350%)
+        hue-rotate(331deg)
+        brightness(95%)
+        contrast(91%);
+}
+
+.admin-action-button:disabled {
+    opacity: 0.5;
+}
+
+
+/* ========================================
+   ADMIN / BACK LINK
+======================================== */
+
+.admin-back-link {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+
+    gap: 8px;
+
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+
+.admin-back-link .icon {
+    transform: rotate(180deg);
+}
+
+
+/* ========================================
+   ADMIN / EVENT FORM
+======================================== */
+
+.admin-form {
+    margin-top: 0;
+    gap: 20px;
+}
+
+.admin-form-section {
+    display: flex;
+    flex-direction: column;
+
+    gap: 16px;
+    padding: 18px;
+
+    background: var(--color-surface);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.admin-form-section h2 {
+    margin-bottom: 3px;
+
+    color: var(--color-heading);
+    font-size: 15px;
+}
+
+.admin-form label {
+    font-size: 13px;
+}
+
+.admin-form input,
+.admin-form textarea,
+.admin-form select {
+    width: 100%;
+
+    padding: 12px 14px;
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+
+    background: var(--color-app-background);
+    color: var(--color-text);
+
+    font: inherit;
+
+    outline: none;
+}
+
+.admin-form select {
+    min-height: 48px;
+}
+
+.admin-form textarea {
+    min-height: 120px;
+
+    line-height: 1.6;
+
+    resize: vertical;
+}
+
+.admin-form input:focus,
+.admin-form textarea:focus,
+.admin-form select:focus {
+    border-color: var(--color-accent);
+}
+
+.admin-form input::placeholder,
+.admin-form textarea::placeholder {
+    color: var(--color-muted);
+}
+
+.admin-form input[type="datetime-local"] {
+    min-width: 0;
+}
+
+
+/* ========================================
+   ADMIN / CHECKBOX
+======================================== */
+
+.admin-form .admin-checkbox {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+
+    gap: 10px;
+}
+
+.admin-checkbox input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+
+    accent-color: var(--color-accent);
+}
+
+.admin-checkbox span {
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+
+.admin-form .primary-button {
+    gap: 10px;
+}
+
+
+/* ========================================
+   ADMIN / IMAGE UPLOAD
+======================================== */
+
+.admin-form .admin-upload {
+    position: relative;
+
+    display: block;
+
+    border: 1px dashed var(--color-muted);
+    border-radius: var(--radius-md);
+
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.admin-image-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    gap: 10px;
+
+    width: 100%;
+    height: 180px;
+
+    padding: 12px;
+
+    background: var(--color-background);
+}
+
+.admin-image-preview > img:not(.icon) {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    object-fit: cover;
+}
+
+.admin-image-preview .icon {
+    filter: var(--filter-orange);
+}
+
+.admin-image-preview strong {
+    color: var(--color-text);
+
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.admin-image-preview span {
+    color: var(--color-muted);
+
+    font-size: 11px;
+    text-align: center;
+}
+
+.admin-upload input[type="file"] {
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
+    cursor: pointer;
+}
+
+.admin-upload:focus-within {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+}
+
+
+/* ========================================
+   ADMIN / USER LIST
+======================================== */
+
+.admin-user-list {
+    display: flex;
+    flex-direction: column;
+
+    gap: 12px;
+}
+
+.admin-user-card {
+    display: flex;
+    align-items: center;
+
+    gap: 14px;
+    padding: 16px;
+
+    background: var(--color-surface);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+
+    box-shadow: 0 3px 12px var(--color-shadow);
+}
+
+.admin-user-card:hover {
+    border-color: var(--color-accent);
+}
+
+.admin-user-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+
+    border-radius: 50%;
+
+    background: var(--color-accent-light);
+    color: var(--color-accent);
+
+    font-family: var(--font-heading);
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.admin-user-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.admin-user-info h3 {
+    margin-bottom: 3px;
+
+    color: var(--color-heading);
+    font-size: 14px;
+
+    overflow-wrap: anywhere;
+}
+
+.admin-user-info p {
+    color: var(--color-muted);
+    font-size: 11px;
+
+    overflow-wrap: anywhere;
+}
+
+.admin-user-info span {
+    display: inline-block;
+
+    margin-top: 5px;
+
+    color: var(--color-accent);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+
+/* ========================================
+   ADMIN / USER INFORMATION
+======================================== */
+
+.admin-information-card {
+    padding: 6px 16px;
+
+    background: var(--color-surface);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+.admin-information-card .detail-info-row:last-child {
+    border-bottom: none;
+}
+
+
+/* ========================================
+   ADMIN / EMPTY STATE
+======================================== */
+
+.admin-empty {
+    padding: 30px 16px;
+
+    background: var(--color-surface);
+
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-lg);
+
+    text-align: center;
+}
+
+.admin-empty p {
+    font-size: 13px;
+    color: var(--color-muted);
+}
+
+
+/* ========================================
+   EVENT / IMAGE PLACEHOLDER
+======================================== */
+
+.event-image-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 100%;
+    height: 100%;
+
+    background: var(--color-accent-light);
+}
+
+.event-image-placeholder .icon {
+    filter: var(--filter-orange);
+}
+
+
 
 
 /* ========================================
@@ -2309,6 +3027,36 @@ html[data-theme="dark"] #toast-container {
 
     .ticket-symbol {
         width: 75px;
+    }
+
+    .admin-stat {
+        padding: 14px;
+    }
+
+    .admin-stat strong {
+        font-size: 24px;
+    }
+
+    .admin-event-image {
+        width: 65px;
+        height: 65px;
+    }
+
+    .admin-event-main {
+        gap: 10px;
+    }
+
+    .admin-event-actions {
+        gap: 5px;
+    }
+
+    .admin-action-button {
+        font-size: 10px;
+        padding: 6px;
+    }
+
+    .admin-form-section {
+        padding: 14px;
     }
 
 }
