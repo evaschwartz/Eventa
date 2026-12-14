@@ -16,6 +16,21 @@
 
     <title>Eventa</title>
 
+    <script>
+    const savedTheme =
+        localStorage.getItem("eventa-theme") || "light";
+
+    const activeTheme = savedTheme === "system"
+        ? (
+            window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+        )
+        : savedTheme;
+
+    document.documentElement.dataset.theme = activeTheme;
+</script>
+
     <link rel="stylesheet" href="style.css">
     <script type="module" src="app.js"></script>
 </head>
