@@ -264,12 +264,16 @@ function requireMember(req, res, next) {
 
 
 /* ========================================
-   CREATE SESSION
+   CREATE USER SESSION
 ======================================== */
 
 function createUserSession(req, user) {
 
     return new Promise((resolve, reject) => {
+
+        const previousLogin = user.last_login || null;
+
+        const loginTime = new Date().toISOString();
 
         req.session.regenerate(error => {
 
@@ -278,7 +282,10 @@ function createUserSession(req, user) {
             }
 
             req.session.userId = user.id;
-            req.session.previousLogin = user.last_login;
+
+            req.session.previousLogin = previousLogin;
+
+            req.session.loginTime = loginTime;
 
             req.session.save(error => {
 
@@ -286,13 +293,25 @@ function createUserSession(req, user) {
                     return reject(error);
                 }
 
-                db.prepare(`
-                    UPDATE users
-                    SET last_login = ?
-                    WHERE id = ?
-                `).run(new Date().toISOString(), user.id);
+                try {
 
-                resolve();
+                    db.prepare(`
+
+                        UPDATE users
+
+                        SET last_login = ?
+
+                        WHERE id = ?
+
+                    `).run(loginTime, user.id);
+
+                    resolve();
+
+                } catch (error) {
+
+                    reject(error);
+
+                }
 
             });
 
@@ -605,7 +624,6 @@ app.delete("/api/favorites/:id", requireMember, (req, res) => {
 app.get("/api/registrations", requireMember, (req, res) => {
 
     const events = db.prepare(`
-
         ${eventQuery}
 
         INNER JOIN registrations
@@ -614,7 +632,6 @@ app.get("/api/registrations", requireMember, (req, res) => {
         WHERE registrations.user_id = ?
 
         ORDER BY julianday(events.event_date) ASC
-
     `).all(req.user.id);
 
     res.json(events.map(formatEvent));
@@ -629,11 +646,8 @@ app.get("/api/registrations", requireMember, (req, res) => {
 const registerForEvent = db.transaction((userId, eventId) => {
 
     const event = db.prepare(`
-
         ${eventQuery}
-
         WHERE events.id = ?
-
     `).get(eventId);
 
     if (!event) {
@@ -715,11 +729,19 @@ app.delete(
     requireMember,
     (req, res) => {
 
+        const eventId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(eventId) || eventId < 1) {
+            return res.status(400).json({
+                message: "Ugyldigt event."
+            });
+        }
+
         const result = db.prepare(`
             DELETE FROM registrations
             WHERE user_id = ?
             AND event_id = ?
-        `).run(req.user.id, Number(req.params.id));
+        `).run(req.user.id, eventId);
 
         if (result.changes === 0) {
             return res.status(404).json({
@@ -733,6 +755,7 @@ app.delete(
 
     }
 );
+
 
 /* ========================================
    ADMIN AUTHORIZATION
@@ -787,48 +810,6 @@ function createNotification({
         message,
         new Date().toISOString()
     );
-
-}
-
-/* ========================================
-   NOTIFY REGISTERED PARTICIPANTS
-======================================== */
-
-function notifyEventParticipants(
-    eventId,
-    type,
-    title,
-    message
-) {
-
-    const participants = db.prepare(`
-
-        SELECT user_id
-
-        FROM registrations
-
-        WHERE event_id = ?
-
-    `).all(eventId);
-
-
-    for (const participant of participants) {
-
-        createNotification({
-
-            userId: participant.user_id,
-
-            eventId,
-
-            type,
-
-            title,
-
-            message
-
-        });
-
-    }
 
 }
 
@@ -895,7 +876,6 @@ app.get("/api/admin/events", requireAdmin, (req, res) => {
 
     const events = db.prepare(`
         ${eventQuery}
-
         ORDER BY events.id DESC
     `).all();
 
@@ -944,14 +924,12 @@ function validateAdminEvent(body) {
 
     };
 
-
     const categories = [
         "Musik",
         "Comedy",
         "Foredrag",
         "Udstillinger"
     ];
-
 
     if (
         !event.title ||
@@ -964,7 +942,6 @@ function validateAdminEvent(body) {
         };
     }
 
-
     if (
         event.title.length > 150 ||
         event.description.length > 10000 ||
@@ -976,20 +953,17 @@ function validateAdminEvent(body) {
         };
     }
 
-
     if (!categories.includes(event.category)) {
         return {
             error: "Vælg en gyldig kategori."
         };
     }
 
-
     const eventDate = new Date(event.event_date);
 
     const deadline = new Date(
         event.registration_deadline
     );
-
 
     if (
         !Number.isFinite(eventDate.getTime()) ||
@@ -1000,7 +974,6 @@ function validateAdminEvent(body) {
         };
     }
 
-
     if (deadline.getTime() >= eventDate.getTime()) {
 
         return {
@@ -1008,7 +981,6 @@ function validateAdminEvent(body) {
         };
 
     }
-
 
     if (
         !Number.isSafeInteger(event.max_participants) ||
@@ -1019,7 +991,6 @@ function validateAdminEvent(body) {
         };
     }
 
-
     if (
         !Number.isSafeInteger(event.price) ||
         event.price < 0
@@ -1029,7 +1000,6 @@ function validateAdminEvent(body) {
         };
     }
 
-
     if (
         event.image &&
         !/^[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$/i.test(event.image)
@@ -1038,7 +1008,6 @@ function validateAdminEvent(body) {
             error: "Ugyldigt billednavn."
         };
     }
-
 
     if (
         event.image &&
@@ -1056,7 +1025,6 @@ function validateAdminEvent(body) {
             error: "Det valgte billede findes ikke."
         };
     }
-
 
     event.event_date = eventDate.toISOString();
 
@@ -1100,7 +1068,6 @@ app.post(
 
         let extension = null;
 
-
         if (
             contentType === "image/png" &&
             file.subarray(0, 8).equals(
@@ -1109,7 +1076,6 @@ app.post(
         ) {
             extension = "png";
         }
-
 
         if (
             contentType === "image/jpeg" &&
@@ -1120,7 +1086,6 @@ app.post(
             extension = "jpg";
         }
 
-
         if (
             contentType === "image/webp" &&
             file.toString("ascii", 0, 4) === "RIFF" &&
@@ -1129,7 +1094,6 @@ app.post(
             extension = "webp";
         }
 
-
         if (!extension) {
 
             return res.status(400).json({
@@ -1137,7 +1101,6 @@ app.post(
             });
 
         }
-
 
         const filename = `${randomUUID()}.${extension}`;
 
@@ -1203,22 +1166,22 @@ const createAdminEvent = db.transaction(event => {
 
     `).run(event);
 
-
     const eventId = Number(result.lastInsertRowid);
 
 
-    notifyEventParticipants(
+    /* Notify all registered users */
+
+    createNotification({
 
         eventId,
 
-        "event_updated",
+        type: "event_created",
 
-        "Event opdateret",
+        title: "Nyt event",
 
-        `Der er foretaget ændringer i ${event.title}. Se eventet for de opdaterede oplysninger.`
+        message: `${event.title} er nu tilgængeligt på Eventa.`
 
-    );
-
+    });
 
     return eventId;
 
@@ -1258,14 +1221,12 @@ const updateAdminEvent = db.transaction((eventId, event) => {
         WHERE events.id = ?
     `).get(eventId);
 
-
     if (!existingEvent) {
         return {
             status: 404,
             message: "Eventet findes ikke."
         };
     }
-
 
     if (
         event.max_participants <
@@ -1277,6 +1238,26 @@ const updateAdminEvent = db.transaction((eventId, event) => {
         };
     }
 
+
+    /* Check whether event information has changed */
+
+    const hasChanges = Object.keys(event).some(key => {
+
+        return (existingEvent[key] ?? "") !== event[key];
+
+    });
+
+    if (!hasChanges) {
+
+        return {
+            status: 200,
+            message: "Der er ingen ændringer at gemme."
+        };
+
+    }
+
+
+    /* Update event */
 
     db.prepare(`
 
@@ -1309,6 +1290,8 @@ const updateAdminEvent = db.transaction((eventId, event) => {
     });
 
 
+    /* Notify all registered users */
+
     createNotification({
 
         eventId,
@@ -1317,10 +1300,9 @@ const updateAdminEvent = db.transaction((eventId, event) => {
 
         title: "Event opdateret",
 
-        message: `Der er foretaget ændringer i ${event.title}.`
+        message: `Der er foretaget ændringer i ${event.title}. Se eventet for de opdaterede oplysninger.`
 
     });
-
 
     return {
         status: 200,
@@ -1336,6 +1318,14 @@ app.put(
     (req, res) => {
 
         const eventId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(eventId) || eventId < 1) {
+
+            return res.status(400).json({
+                message: "Ugyldigt event."
+            });
+
+        }
 
         const result = validateAdminEvent(req.body);
 
@@ -1370,11 +1360,12 @@ const deleteAdminEvent = db.transaction(eventId => {
         WHERE id = ?
     `).get(eventId);
 
-
     if (!event) {
         return false;
     }
 
+
+    /* Notify all registered users before deletion */
 
     createNotification({
 
@@ -1384,16 +1375,17 @@ const deleteAdminEvent = db.transaction(eventId => {
 
         title: "Event slettet",
 
-        message: `${event.title} er blevet slettet. Eventuelle tilmeldinger er annulleret.`
+        message: `${event.title} er blevet slettet fra Eventa. Eventuelle tilmeldinger er annulleret.`
 
     });
 
+
+    /* Delete event */
 
     db.prepare(`
         DELETE FROM events
         WHERE id = ?
     `).run(eventId);
-
 
     return true;
 
@@ -1405,10 +1397,19 @@ app.delete(
     requireAdmin,
     (req, res) => {
 
-        const deleted = deleteAdminEvent.immediate(
-            Number(req.params.id)
-        );
+        const eventId = Number(req.params.id);
 
+        if (!Number.isSafeInteger(eventId) || eventId < 1) {
+
+            return res.status(400).json({
+                message: "Ugyldigt event."
+            });
+
+        }
+
+        const deleted = deleteAdminEvent.immediate(
+            eventId
+        );
 
         if (!deleted) {
 
@@ -1417,7 +1418,6 @@ app.delete(
             });
 
         }
-
 
         res.json({
             message: "Eventet er slettet."
@@ -1456,7 +1456,6 @@ app.get("/api/admin/users", requireAdmin, (req, res) => {
 
     `).all();
 
-
     res.json(users);
 
 });
@@ -1473,6 +1472,13 @@ app.get(
 
         const userId = Number(req.params.id);
 
+        if (!Number.isSafeInteger(userId) || userId < 1) {
+
+            return res.status(400).json({
+                message: "Ugyldig bruger."
+            });
+
+        }
 
         const user = db.prepare(`
 
@@ -1491,7 +1497,6 @@ app.get(
 
         `).get(userId);
 
-
         if (!user) {
 
             return res.status(404).json({
@@ -1499,7 +1504,6 @@ app.get(
             });
 
         }
-
 
         const registrations = db.prepare(`
 
@@ -1520,7 +1524,6 @@ app.get(
             ORDER BY julianday(events.event_date) ASC
 
         `).all(userId);
-
 
         res.json({
             user,
@@ -1554,11 +1557,12 @@ const deleteAdminRegistration = db.transaction(registrationId => {
 
     `).get(registrationId);
 
-
     if (!registration) {
         return false;
     }
 
+
+    /* Delete registration */
 
     db.prepare(`
 
@@ -1567,6 +1571,8 @@ const deleteAdminRegistration = db.transaction(registrationId => {
 
     `).run(registrationId);
 
+
+    /* Notify affected user only */
 
     createNotification({
 
@@ -1582,7 +1588,6 @@ const deleteAdminRegistration = db.transaction(registrationId => {
 
     });
 
-
     return true;
 
 });
@@ -1593,10 +1598,22 @@ app.delete(
     requireAdmin,
     (req, res) => {
 
-        const deleted = deleteAdminRegistration.immediate(
-            Number(req.params.id)
-        );
+        const registrationId = Number(req.params.id);
 
+        if (
+            !Number.isSafeInteger(registrationId) ||
+            registrationId < 1
+        ) {
+
+            return res.status(400).json({
+                message: "Ugyldig tilmelding."
+            });
+
+        }
+
+        const deleted = deleteAdminRegistration.immediate(
+            registrationId
+        );
 
         if (!deleted) {
 
@@ -1606,13 +1623,13 @@ app.delete(
 
         }
 
-
         res.json({
             message: "Tilmeldingen er slettet."
         });
 
     }
 );
+
 
 /* ========================================
    NOTIFICATIONS / VISIBILITY
@@ -1628,7 +1645,11 @@ const notificationVisibility = `
         (
             n.user_id IS NULL
 
-            AND n.type = 'event_created'
+            AND n.type IN (
+                'event_created',
+                'event_updated',
+                'event_deleted'
+            )
 
             AND julianday(n.created_at) >= (
                 SELECT julianday(created_at)
@@ -1655,7 +1676,6 @@ app.get(
         const previousLogin =
             req.session.previousLogin || null;
 
-
         const notifications = db.prepare(`
 
             SELECT
@@ -1670,6 +1690,7 @@ app.get(
 
                 CASE
                     WHEN e.id IS NOT NULL
+                    AND n.type != 'event_deleted'
                     THEN 1
                     ELSE 0
                 END AS event_exists,
@@ -1711,20 +1732,17 @@ app.get(
 
         });
 
-
         const unreadCount = notifications.filter(
 
             notification => !notification.is_read
 
         ).length;
 
-
         const newSinceLoginCount = notifications.filter(
 
             notification => notification.since_last_login
 
         ).length;
-
 
         res.json({
 
@@ -1770,7 +1788,6 @@ app.get(
             userId: req.user.id
 
         });
-
 
         res.json({
 
@@ -1823,7 +1840,6 @@ app.patch(
 
         });
 
-
         res.json({
 
             message: "Alle notifikationer er markeret som læst."
@@ -1845,7 +1861,6 @@ app.patch(
 
         const notificationId = Number(req.params.id);
 
-
         if (
             !Number.isSafeInteger(notificationId) ||
             notificationId < 1
@@ -1858,7 +1873,6 @@ app.patch(
             });
 
         }
-
 
         const notification = db.prepare(`
 
@@ -1878,7 +1892,6 @@ app.patch(
 
         });
 
-
         if (!notification) {
 
             return res.status(404).json({
@@ -1888,7 +1901,6 @@ app.patch(
             });
 
         }
-
 
         db.prepare(`
 
@@ -1913,7 +1925,6 @@ app.patch(
             new Date().toISOString()
 
         );
-
 
         res.json({
 

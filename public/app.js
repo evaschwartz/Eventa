@@ -39,6 +39,7 @@ const navigation = document.querySelector("#navigation");
 let allEvents = [];
 let featuredEvents = [];
 let weekendEvents = [];
+let pastEvents = [];
 
 let favoriteIds = new Set();
 let registrationIds = new Set();
@@ -149,6 +150,14 @@ async function loadEvents() {
     weekendEvents = allEvents.filter(
         event => [3, 4, 5, 6].includes(event.id)
     );
+
+    pastEvents = allEvents
+        .filter(event =>
+            new Date(event.event_date).getTime() <= Date.now()
+        )
+        .sort((a, b) =>
+            new Date(b.event_date) - new Date(a.event_date)
+        );
 
 }
 
@@ -634,8 +643,11 @@ function renderEventCard(event) {
 
     const id = Number(event.id);
 
+    const isPast =
+        new Date(event.event_date).getTime() <= Date.now();
+
     return `
-        <article class="event-card">
+        <article class="event-card ${isPast ? "past-event-card" : ""}">
 
             <div class="event-card-image-wrapper">
 
@@ -652,16 +664,29 @@ function renderEventCard(event) {
                     ` : `
 
                         <div class="event-image-placeholder">
+
                             ${icon("calendar", "icon-large")}
+
                         </div>
 
                     `}
 
                 </a>
 
+
+                ${isPast ? `
+
+                    <span class="past-event-badge">
+                        Afholdt
+                    </span>
+
+                ` : ""}
+
+
                 ${renderFavoriteButton(id)}
 
             </div>
+
 
             <a
                 href="#event?id=${id}"
@@ -671,6 +696,7 @@ function renderEventCard(event) {
                 <h3 class="event-card-title">
                     ${escapeHTML(event.title)}
                 </h3>
+
 
                 <div class="event-card-meta">
 
@@ -686,10 +712,21 @@ function renderEventCard(event) {
 
                 </div>
 
-                <p class="event-card-price">
-                    ${escapeHTML(event.price)}
-                    <span>/pr. person</span>
-                </p>
+
+                ${isPast ? `
+
+                    <p class="past-event-label">
+                        Event afholdt
+                    </p>
+
+                ` : `
+
+                    <p class="event-card-price">
+                        ${escapeHTML(event.price)}
+                        <span>/pr. person</span>
+                    </p>
+
+                `}
 
             </a>
 
@@ -697,6 +734,7 @@ function renderEventCard(event) {
     `;
 
 }
+
 
 function renderEventGrid(events) {
 
@@ -749,6 +787,7 @@ function renderHome() {
 
         </section>
 
+
         <section class="section">
 
             <div class="section-heading">
@@ -760,6 +799,7 @@ function renderHome() {
 
         </section>
 
+
         <section class="section">
 
             <div class="section-heading">
@@ -768,6 +808,34 @@ function renderHome() {
             </div>
 
             ${renderEventGrid(weekendEvents)}
+
+        </section>
+
+
+        <section class="section past-events-section">
+
+            <div class="section-heading">
+                <h2>Tidligere events</h2>
+                <a href="#explore?status=past">Se alle</a>
+            </div>
+
+            ${pastEvents.length
+
+                ? renderEventGrid(pastEvents)
+
+                : `
+                    <div class="past-events-empty">
+
+                        ${icon("calendar")}
+
+                        <p>
+                            Der er endnu ingen tidligere events.
+                        </p>
+
+                    </div>
+                `
+
+            }
 
         </section>
 
@@ -782,7 +850,16 @@ function renderHome() {
 
 function renderExplore(params) {
 
-    renderHeader("Udforsk kategorier");
+    const status = params.get("status");
+
+    const showPast = status === "past";
+
+    renderHeader(
+        showPast
+            ? "Tidligere events"
+            : "Udforsk kategorier"
+    );
+
 
     const categories = [
         "Musik",
@@ -791,56 +868,148 @@ function renderExplore(params) {
         "Udstillinger"
     ];
 
+
     const selectedCategory = params.get("category");
+
     const query = params.get("query") || "";
 
-    const events = allEvents.filter(event => {
+
+    const sourceEvents = showPast
+
+        ? pastEvents
+
+        : allEvents.filter(event =>
+            new Date(event.event_date).getTime() > Date.now()
+        );
+
+
+    const events = sourceEvents.filter(event => {
 
         return (
-            event.title.toLowerCase().includes(query.toLowerCase()) ||
-            event.location.toLowerCase().includes(query.toLowerCase()) ||
-            event.category.toLowerCase().includes(query.toLowerCase())
+
+            event.title
+                .toLowerCase()
+                .includes(query.toLowerCase()) ||
+
+            event.location
+                .toLowerCase()
+                .includes(query.toLowerCase()) ||
+
+            event.category
+                .toLowerCase()
+                .includes(query.toLowerCase())
+
         );
 
     });
 
+
     const visibleCategories = categories.filter(category => {
-        return !selectedCategory || selectedCategory === category;
+
+        return !selectedCategory ||
+            selectedCategory === category;
+
     });
+
 
     app.innerHTML = `
 
         ${renderSearch()}
 
+
+        <div class="event-status-tabs">
+
+            <a
+                href="#explore"
+                class="event-status-tab ${!showPast ? "active" : ""}"
+                ${!showPast ? 'aria-current="page"' : ""}
+            >
+                Kommende events
+            </a>
+
+            <a
+                href="#explore?status=past"
+                class="event-status-tab ${showPast ? "active" : ""}"
+                ${showPast ? 'aria-current="page"' : ""}
+            >
+                Tidligere events
+            </a>
+
+        </div>
+
+
         ${selectedCategory || query ? `
-            <a class="clear-filter" href="#explore">
+
+            <a
+                class="clear-filter"
+                href="#explore${showPast ? "?status=past" : ""}"
+            >
                 Vis alle events
             </a>
+
         ` : ""}
 
-        ${visibleCategories.map(category => `
 
-            <section class="section">
+        ${events.length
 
-                <div class="section-heading">
+            ? visibleCategories.map(category => {
 
-                    <h2>${category}</h2>
+                const categoryEvents = events.filter(
+                    event => event.category === category
+                );
 
-                    <a href="#explore?category=${encodeURIComponent(category)}">
-                        Se alle
-                    </a>
+                const categoryParams = new URLSearchParams();
+
+                if (showPast) {
+                    categoryParams.set("status", "past");
+                }
+
+                categoryParams.set("category", category);
+
+                if (query) {
+                    categoryParams.set("query", query);
+                }
+
+                return `
+
+                    <section class="section">
+
+                        <div class="section-heading">
+
+                            <h2>${category}</h2>
+
+                            <a href="#explore?${escapeHTML(categoryParams.toString())}">
+                                Se alle
+                            </a>
+
+                        </div>
+
+                        ${renderEventGrid(categoryEvents)}
+
+                    </section>
+
+                `;
+
+            }).join("")
+
+            : `
+
+                <div class="past-events-empty">
+
+                    ${icon("calendar")}
+
+                    <p>
+                        Ingen events matcher din søgning.
+                    </p>
 
                 </div>
 
-                ${renderEventGrid(
-                    events.filter(event => event.category === category)
-                )}
+            `
 
-            </section>
-
-        `).join("")}
+        }
 
     `;
+
 
     app.querySelector('[name="query"]').value = query;
 
@@ -1091,7 +1260,17 @@ async function renderEventDetails(params, requestId) {
     let action = "register-event";
     let disabled = false;
 
-    if (isRegistered) {
+    const isPast =
+    new Date(rawEvent.event_date).getTime() <= Date.now();
+
+
+if (isPast) {
+
+    buttonText = "Event afholdt";
+    action = "";
+    disabled = true;
+
+} else if (isRegistered) {
 
         buttonText = "Afmeld event";
         action = "cancel-registration";
@@ -2610,14 +2789,55 @@ document.addEventListener("submit", event => {
 
     event.preventDefault();
 
+
     const data = new FormData(event.target);
 
     const query = String(
         data.get("query") || ""
     ).trim();
 
-    const route =
-        `explore?query=${encodeURIComponent(query)}`;
+
+    const currentHash =
+        window.location.hash.slice(1) || "home";
+
+    const [currentRoute, currentQuery = ""] =
+        currentHash.split("?");
+
+    const currentParams = new URLSearchParams(currentQuery);
+
+    const params = new URLSearchParams();
+
+
+    if (
+        currentRoute === "explore" &&
+        currentParams.get("status") === "past"
+    ) {
+        params.set("status", "past");
+    }
+
+
+    if (
+        currentRoute === "explore" &&
+        currentParams.has("category")
+    ) {
+        params.set(
+            "category",
+            currentParams.get("category")
+        );
+    }
+
+
+    if (query) {
+        params.set("query", query);
+    }
+
+
+    const route = params.toString()
+
+        ? `explore?${params.toString()}`
+
+        : "explore";
+
 
     if (window.location.hash.slice(1) === route) {
 
